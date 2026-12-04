@@ -22,6 +22,7 @@
     --accent:#FF6B2C; --accent-ink:#1C0A02; --accent-text:#FF7E45; --accent-soft:rgba(255,107,44,.14);
     --ok:#3DDC97; --warn:#FFB020; --danger:#FF5A5A;
     --body:#33363E; --shadow:none; color-scheme:dark;
+    --stage:#14161A; --floor2:#1E2126; --mach:#5A606A; --mach2:#2B2E35; --pad:#6E5B4E; --fig:#ECEDEF;
   }
   [data-theme="light"]{
     --bg:#F4F3F1; --card:#FFFFFF; --card2:#F1EFEC; --stroke:rgba(30,20,10,.07);
@@ -29,6 +30,7 @@
     --accent:#FF6B2C; --accent-ink:#1C0A02; --accent-text:#D2460B; --accent-soft:rgba(255,107,44,.12);
     --ok:#119A62; --warn:#C27A00; --danger:#D63B3B;
     --body:#DDD9D3; --shadow:0 2px 12px rgba(40,30,20,.06); color-scheme:light;
+    --stage:#F7F5F2; --floor2:#E9E5DF; --mach:#A9A49C; --mach2:#E1DDD6; --pad:#CDB7A3; --fig:#2A2B30;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;background:var(--bg);color:var(--text);font-family:Manrope,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
@@ -121,6 +123,18 @@
   .pill.on{background:var(--accent);color:var(--accent-ink)}
   .finish{width:100%;padding:17px;border-radius:18px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:16px;margin:6px 0 10px}
 
+  /* animations */
+  .an-floor{fill:var(--floor2)} .an-mach2{fill:var(--mach2)} .an-mach{stroke:var(--mach)} .an-pad{stroke:var(--pad);fill:var(--pad)}
+  .an-cable{stroke:var(--muted)} .an-plate{fill:var(--accent)} .an-plate2{fill:var(--accent);opacity:.55} .an-plateline{stroke:var(--accent)}
+  .an-bar{stroke:var(--text2)} .an-body{stroke:var(--fig)} .an-body-head{fill:var(--fig)} .an-hot{stroke:var(--accent)}
+  .an-ghost{stroke:var(--fig);opacity:.13} .an-ghost-head{fill:var(--fig);opacity:.13}
+  .an-arrow,.an-arrow-head{stroke:var(--accent-text)} .an-label{font-size:9.5px;font-weight:700;fill:var(--muted);font-family:Manrope,sans-serif}
+  .anim-svg{width:100%;height:100%;display:block}
+  .stage{background:var(--stage);border-radius:18px;margin:12px 0 0;aspect-ratio:200/150;overflow:hidden}
+  .cap{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 4px;font-size:14px;font-weight:800;color:var(--muted);min-height:22px;transition:color .2s}
+  .cap.up{color:var(--accent-text)}
+  .cap::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+  .ex-thumb{width:84px;height:84px;flex:none;border-radius:12px;background:var(--stage);overflow:hidden}
   /* muscle map */
   .mb{fill:var(--body)} .mp{fill:var(--accent)} .ms{fill:var(--accent);opacity:.42}
   .sep{stroke:var(--card);stroke-width:1.4;fill:none}
@@ -352,6 +366,9 @@
 <div class="modal" id="exModal"><div class="sheet">
   <h3 id="xName"></h3>
   <div class="chips" id="xChips"></div>
+  <div class="stage" id="xStage"></div>
+  <div class="cap" id="xCap"></div>
+  <h4 style="margin:14px 0 0;font-size:15px">Какие мышцы работают</h4>
   <div class="map" id="xMap"></div>
   <div class="legend"><span><i></i>главные мышцы</span><span><i class="s"></i>помогают</span></div>
   <div class="steps2" id="xSteps"></div>
@@ -710,6 +727,358 @@ const MENU_EXTRA = ["home","stretch"];
 /* старые тренировки из истории */
 const LEGACY_W = {A:{name:"Всё тело (А)", letter:"А"}, B:{name:"Всё тело (Б)", letter:"Б"}, C:{name:"Спина и бицепс", letter:"В"}, H:{name:"Дома", letter:"Д"}, S:{name:"Растяжка", letter:"~"}};
 const LEGACY_EX = {calf:"Подъёмы на носки стоя", pushup:"Отжимания", legraise:"Подъёмы ног лёжа", crunch:"Скручивания", x_hammer:"Сгибания «молоток»", x_rope:"Разгибания с канатом", rope:"Разгибания с канатом", legcurl:"Сгибания ног"};
+/* ================= ДВИЖОК АНИМАЦИЙ =================
+   Поза задаётся углами суставов (0° — вправо, 90° — вниз, -90° — вверх).
+   Длины костей постоянные, поэтому руки и ноги не «растягиваются». */
+const L = {tor:44, neck:13, ua:24, fa:22, th:32, sh:32, ft:11};
+const rad = a => a * Math.PI / 180;
+const dir = a => [Math.cos(rad(a)), Math.sin(rad(a))];
+const add = (p, a, len) => { const d = dir(a); return [p[0] + d[0]*len, p[1] + d[1]*len]; };
+const sub = (p, a, len) => add(p, a, -len);
+
+function solve(q){
+  const J = {};
+  const uaL = L.ua * (q.uas || 1), faL = L.fa * (q.fas || 1);
+  if (q.front) {
+    // вид спереди: P — центр таза, корпус вертикальный
+    J.P = q.at; J.S = [q.at[0], q.at[1] - L.tor]; J.H = [q.at[0], q.at[1] - L.tor - L.neck];
+    J.SL = [J.S[0] - 13, J.S[1] + 3]; J.SR = [J.S[0] + 13, J.S[1] + 3];
+    if (q.ex != null) { J.EL = [J.SL[0] - q.ex, J.SL[1] + q.ey]; J.ER = [J.SR[0] + q.ex, J.SR[1] + q.ey]; }
+    else { J.EL = add(J.SL, q.ua, uaL); J.ER = add(J.SR, 180 - q.ua, uaL); }
+    J.WL = add(J.EL, q.fa, faL); J.WR = add(J.ER, 180 - q.fa, faL);
+    J.HL = [J.P[0] - 8, J.P[1]]; J.HR = [J.P[0] + 8, J.P[1]];
+    if (q.sit) { J.KL = [J.HL[0] - 2, J.HL[1] + 10]; J.KR = [J.HR[0] + 2, J.HR[1] + 10]; J.FL = [J.KL[0], J.KL[1] + 30]; J.FR = [J.KR[0], J.KR[1] + 30]; }
+    else { J.KL = [J.HL[0] - 2, J.HL[1] + 32]; J.KR = [J.HR[0] + 2, J.HR[1] + 32]; J.FL = [J.KL[0] - 1, J.KL[1] + 31]; J.FR = [J.KR[0] + 1, J.KR[1] + 31]; }
+    return J;
+  }
+  const r = q.root || "P";
+  if (r === "P") { J.P = q.at; J.S = add(J.P, q.tor, L.tor); J.E = add(J.S, q.ua, uaL); J.W = add(J.E, q.fa, faL); J.K = add(J.P, q.th, L.th); J.F = add(J.K, q.sh, L.sh); }
+  if (r === "F" || r === "T") {
+    if (r === "T") { J.T = q.at; J.F = sub(J.T, q.ft || 0, L.ft); } else J.F = q.at;
+    J.K = sub(J.F, q.sh, L.sh); J.P = sub(J.K, q.th, L.th); J.S = add(J.P, q.tor, L.tor); J.E = add(J.S, q.ua, uaL); J.W = add(J.E, q.fa, faL);
+  }
+  if (r === "W") { J.W = q.at; J.E = sub(J.W, q.fa, faL); J.S = sub(J.E, q.ua, uaL); J.P = sub(J.S, q.tor, L.tor); J.K = add(J.P, q.th, L.th); J.F = add(J.K, q.sh, L.sh); }
+  J.H = add(J.S, q.hd != null ? q.hd : q.tor, L.neck);
+  if (!J.T) J.T = add(J.F, q.ft || 0, L.ft);
+  if (q.th2 != null) { J.K2 = add(J.P, q.th2, L.th); J.F2 = add(J.K2, q.sh2, L.sh); J.T2 = add(J.F2, q.ft2 || 0, L.ft); }
+  if (q.ua2 != null) { J.E2 = add(J.S, q.ua2, L.ua); J.W2 = add(J.E2, q.fa2, L.fa); }
+  return J;
+}
+function lerpPose(a, b, t){
+  const o = {};
+  for (const k in a) {
+    const v = a[k], w = b[k] !== undefined ? b[k] : v;
+    if (Array.isArray(v)) o[k] = [v[0] + (w[0]-v[0])*t, v[1] + (w[1]-v[1])*t];
+    else if (typeof v === "number") o[k] = v + (w - v)*t;
+    else o[k] = v;
+  }
+  return o;
+}
+function pt(spec, J){
+  if (typeof spec === "string") return J[spec];
+  if (typeof spec[0] === "string") { const p = J[spec[0]]; return [p[0] + spec[1], p[1] + spec[2]]; }
+  return spec;
+}
+
+const SVGN = "http://www.w3.org/2000/svg";
+const ANIM_LIVE = [];
+let animLoop = null;
+/* темп: усилие 1.1 c, пауза 0.35, возврат 1.9 c, пауза 0.35 */
+const T_UP = 1100, T_H1 = 350, T_DN = 1900, T_H2 = 350, T_ALL = T_UP + T_H1 + T_DN + T_H2;
+const ease = x => x < .5 ? 2*x*x : 1 - Math.pow(-2*x + 2, 2)/2;
+function phaseAt(ms, eff){
+  // eff=1: сначала усилие p0→p1. eff=0: сначала медленно p0→p1, потом усилие обратно.
+  const m = ms % T_ALL;
+  const firstDur = eff ? T_UP : T_DN, secDur = eff ? T_DN : T_UP;
+  if (m < firstDur) return {t: ease(m/firstDur), effort: !!eff};
+  if (m < firstDur + T_H1) return {t: 1, effort: !!eff, hold: true};
+  if (m < firstDur + T_H1 + secDur) return {t: 1 - ease((m - firstDur - T_H1)/secDur), effort: !eff};
+  return {t: 0, effort: !eff, hold: true};
+}
+
+function buildBody(svg, mk, front, ghost){
+  const segs = front
+    ? [["HL","KL",10,"leg"],["KL","FL",8,"leg"],["HR","KR",10,"leg"],["KR","FR",8,"leg"],["P","S",18,"tor"],["SL","SR",9,"shl"],["SL","EL",8,"arm"],["EL","WL",7,"arm"],["SR","ER",8,"arm"],["ER","WR",7,"arm"]]
+    : [["P","K2",9,"leg2"],["K2","F2",7,"leg2"],["F2","T2",5,"leg2"],["S","E2",7,"arm2"],["E2","W2",6,"arm2"],["P","K",10,"leg"],["K","F",8,"leg"],["F","T",6,"leg"],["P","S",15,"tor"],["S","E",8,"arm"],["E","W",7,"arm"]];
+  return segs.map(s => ({a:s[0], b:s[1], part:s[3], el: mk("line", {"stroke-width": s[2], "stroke-linecap":"round"})}));
+}
+
+function mountAnim(el, key, opts){
+  const A = ANIMS[key]; if (!A) { el.innerHTML = ""; return; }
+  opts = opts || {};
+  el.innerHTML = "";
+  const svg = document.createElementNS(SVGN, "svg");
+  svg.setAttribute("viewBox", A.vb || "0 0 200 150");
+  svg.setAttribute("class", "anim-svg");
+  el.appendChild(svg);
+  const mk = (t, a, parent) => { const e = document.createElementNS(SVGN, t); for (const k in a) e.setAttribute(k, a[k]); (parent || svg).appendChild(e); return e; };
+  const defs = mk("defs", {});
+  const mid = "ah" + Math.random().toString(36).slice(2, 8);
+  const mkr = mk("marker", {id: mid, viewBox:"0 0 10 10", refX:"7", refY:"5", markerWidth:"5", markerHeight:"5", orient:"auto-start-reverse"}, defs);
+  mk("path", {d:"M1,1 L8,5 L1,9", fill:"none", "stroke-width":"2", "stroke-linecap":"round", class:"an-arrow-head"}, mkr);
+  mk("rect", {x:-20, y:140, width:260, height:30, class:"an-floor"});
+  const front = !!A.p0.front;
+  const P0 = A.p0, P1 = Object.assign({}, A.p0, A.p1);
+  const J0 = solve(P0), J1 = solve(P1);
+  const hot = new Set(A.hot || []);
+  if (opts.mini) {
+    // в маленькой карточке приближаем к человеку
+    const pts = [...Object.values(J0), ...Object.values(J1)].filter(p => Array.isArray(p));
+    let x0 = Math.min(...pts.map(p => p[0])) - 14, x1 = Math.max(...pts.map(p => p[0])) + 14;
+    let y0 = Math.min(...pts.map(p => p[1])) - 14, y1 = Math.max(...pts.map(p => p[1])) + 10;
+    let w = x1 - x0, h = y1 - y0;
+    if (w < h) { x0 -= (h - w)/2; w = h; } else { y0 -= (w - h)/2; h = w; }
+    svg.setAttribute("viewBox", `${x0} ${y0} ${w} ${h}`);
+  }
+  // статичные детали тренажёра
+  (A.rects || []).forEach(r => mk("rect", Object.assign({rx:3, class: r.cls || "an-mach2"}, r)));
+  // призрак конечной позы
+  if (!opts.mini) {
+    const g = buildBody(svg, mk, front, true);
+    g.forEach(s => { s.el.setAttribute("class", "an-ghost"); const a = J1[s.a], b = J1[s.b]; if (!a || !b) { s.el.remove(); return; } s.el.setAttribute("x1", a[0]); s.el.setAttribute("y1", a[1]); s.el.setAttribute("x2", b[0]); s.el.setAttribute("y2", b[1]); });
+    const gh = mk("circle", {r: 9, class:"an-ghost-head"}); gh.setAttribute("cx", J1.H[0]); gh.setAttribute("cy", J1.H[1]);
+  }
+  // движущиеся детали тренажёра (под телом)
+  const parts = (A.parts || []).map(p => {
+    if (p.t === "line") return Object.assign({}, p, {el: mk("line", {"stroke-width": p.w || 6, "stroke-linecap":"round", class: p.c === "c" ? "an-cable" : p.c === "pad" ? "an-pad" : p.c === "plate" ? "an-plateline" : "an-mach"})});
+    if (p.t === "stack") return Object.assign({}, p, {el: mk("g", {})});
+    if (p.t === "circ") return Object.assign({}, p, {el: mk("circle", {r: p.r || 5, class: "an-pad"})});
+    return p;
+  });
+  parts.filter(p => p.t === "stack").forEach(p => { for (let i = 0; i < (p.n || 3); i++) mk("rect", {x: p.x, y: i*7, width: p.w || 18, height: 6, rx: 1.5, class: i === 0 ? "an-plate" : "an-plate2"}, p.el); });
+  // тело
+  const body = buildBody(svg, mk, front, false);
+  body.forEach(s => s.el.setAttribute("class", hot.has(s.part) ? "an-hot" : "an-body"));
+  const head = mk("circle", {r: 9, class: "an-body-head"});
+  // гантели / грифы поверх тела
+  const tools = (A.tools || []).map(tl => {
+    const g = mk("g", {});
+    if (tl.t === "db") { mk("rect", {x:-9, y:-5, width:4, height:10, rx:1.5, class:"an-plate"}, g); mk("rect", {x:5, y:-5, width:4, height:10, rx:1.5, class:"an-plate"}, g); mk("line", {x1:-6, y1:0, x2:6, y2:0, "stroke-width":2.5, class:"an-bar"}, g); }
+    if (tl.t === "grip") mk("line", {x1:0, y1:-7, x2:0, y2:7, "stroke-width":3.5, "stroke-linecap":"round", class:"an-bar"}, g);
+    if (tl.t === "hbar") mk("line", {x1:-12, y1:0, x2:12, y2:0, "stroke-width":3.5, "stroke-linecap":"round", class:"an-bar"}, g);
+    return Object.assign({}, tl, {g});
+  });
+  // стрелка движения
+  if (!opts.mini && A.arrow) {
+    const a = J0[A.arrow], b = J1[A.arrow];
+    if (a && b) {
+      const mx = (a[0]+b[0])/2, my = (a[1]+b[1])/2, dx = b[0]-a[0], dy = b[1]-a[1], len = Math.hypot(dx, dy) || 1;
+      const bend = A.arrowBend != null ? A.arrowBend : .28, cx = mx - dy/len*len*bend, cy = my + dx/len*len*bend;
+      const off = A.arrowOff || [0,0];
+      mk("path", {d:`M${a[0]+off[0]},${a[1]+off[1]} Q${cx+off[0]},${cy+off[1]} ${b[0]+off[0]},${b[1]+off[1]}`, fill:"none", "stroke-width":2, "stroke-dasharray":"4 3", class:"an-arrow", "marker-end":`url(#${mid})`});
+    }
+  }
+  // подписи
+  if (!opts.mini) (A.labels || []).forEach(l => { const t = mk("text", {x:l[0], y:l[1], class:"an-label", "text-anchor": l[3] || "middle"}); t.textContent = l[2]; });
+  const inst = {svg, A, P0, P1, body, head, parts, tools, front, cap: opts.caption || null, eff: A.eff == null ? 1 : A.eff, start: performance.now() + (opts.delay || 0), el};
+  ANIM_LIVE.push(inst);
+  drawFrame(inst, 0);
+  if (!animLoop) animLoop = requestAnimationFrame(tick);
+  return inst;
+}
+function drawFrame(inst, t){
+  const q = lerpPose(inst.P0, inst.P1, t), J = solve(q);
+  inst.body.forEach(s => { const a = J[s.a], b = J[s.b]; if (!a || !b) { s.el.style.display = "none"; return; } s.el.setAttribute("x1", a[0]); s.el.setAttribute("y1", a[1]); s.el.setAttribute("x2", b[0]); s.el.setAttribute("y2", b[1]); });
+  inst.head.setAttribute("cx", J.H[0]); inst.head.setAttribute("cy", J.H[1]);
+  inst.parts.forEach(p => {
+    if (p.t === "line") { const a = pt(p.a, J), b = pt(p.b, J); p.el.setAttribute("x1", a[0]); p.el.setAttribute("y1", a[1]); p.el.setAttribute("x2", b[0]); p.el.setAttribute("y2", b[1]); }
+    if (p.t === "circ") { const c = pt(p.at, J); p.el.setAttribute("cx", c[0]); p.el.setAttribute("cy", c[1]); }
+    if (p.t === "stack") p.el.setAttribute("transform", `translate(0,${p.y0 + (p.y1 - p.y0)*t})`);
+  });
+  inst.tools.forEach(tl => { const c = J[tl.at]; if (c) tl.g.setAttribute("transform", `translate(${c[0]},${c[1]})${tl.rot ? ` rotate(${tl.rot})` : ""}`); });
+}
+function tick(now){
+  for (let i = ANIM_LIVE.length - 1; i >= 0; i--) {
+    const inst = ANIM_LIVE[i];
+    if (!inst.el.isConnected) { ANIM_LIVE.splice(i, 1); continue; }
+    if (now < inst.start) continue;
+    const ph = phaseAt(now - inst.start, inst.eff);
+    drawFrame(inst, ph.t);
+    if (inst.cap) {
+      const txt = ph.effort ? (inst.A.capUp || "Усилие · выдох") : (inst.A.capDn || "Медленно назад · вдох");
+      if (inst.cap.dataset.txt !== txt) { inst.cap.dataset.txt = txt; inst.cap.textContent = txt; inst.cap.classList.toggle("up", ph.effort); }
+    }
+  }
+  animLoop = ANIM_LIVE.length ? requestAnimationFrame(tick) : null;
+}
+/* ================= АНИМАЦИИ УПРАЖНЕНИЙ =================
+   p0 — старт, p1 — вторая крайняя точка. eff:1 — сначала усилие (p0→p1), eff:0 — сначала медленно вниз.
+   hot — что подсвечено: arm, leg, tor, shl (плечи спереди). arrow — за каким суставом рисовать стрелку. */
+const STAND = {root:"F", at:[92,136], sh:90, th:90, tor:-90, ft:0};
+const CURL = Object.assign({}, STAND, {ua:92, fa:88});
+const LOWPULLEY = {rects:[{x:148, y:30, width:12, height:110}], parts:[{t:"line", a:[150,128], b:"W", w:1.5, c:"c"}]};
+
+const ANIMS = {
+  /* ---------- РУКИ ---------- */
+  curl:{p0:CURL, p1:{fa:-62}, tools:[{t:"db", at:"W"}], hot:["arm"], arrow:"W", labels:[[150,40,"гантели"]]},
+  hammer:{p0:CURL, p1:{fa:-62}, tools:[{t:"db", at:"W", rot:90}], hot:["arm"], arrow:"W", labels:[[150,40,"хват «молоток»"]]},
+  cablecurl:Object.assign({p0:CURL, p1:{fa:-62}, tools:[{t:"grip", at:"W"}], hot:["arm"], arrow:"W", labels:[[154,22,"нижний блок"]]}, LOWPULLEY),
+  ropehammer:Object.assign({p0:CURL, p1:{fa:-62}, tools:[{t:"grip", at:"W"}], hot:["arm"], arrow:"W", labels:[[154,22,"канат"]]}, LOWPULLEY),
+  preacher:{p0:{root:"P", at:[66,104], tor:-75, ua:40, fa:50, th:0, sh:90, ft:0}, p1:{fa:-100},
+    rects:[{x:50,y:108,width:36,height:7},{x:64,y:115,width:6,height:25}],
+    parts:[{t:"line", a:[81,70], b:[105,90], w:10, c:"pad"},{t:"line", a:[105,92], b:[114,140], w:5}],
+    tools:[{t:"grip", at:"W"}], hot:["arm"], arrow:"W", labels:[[140,78,"подушка"],[40,100,"сиденье"]]},
+  conccurl:{p0:{root:"P", at:[70,104], tor:-60, ua:80, fa:95, th:0, sh:90, ft:0}, p1:{fa:-70},
+    rects:[{x:46,y:108,width:46,height:7},{x:52,y:115,width:5,height:25},{x:82,y:115,width:5,height:25}],
+    tools:[{t:"db", at:"W"}], hot:["arm"], arrow:"W", labels:[[150,60,"локоть на бедре"]]},
+  triceps:{p0:Object.assign({}, STAND, {at:[84,136], tor:-85, ua:96, fa:-25}), p1:{fa:88},
+    rects:[{x:136,y:4,width:12,height:136}], parts:[{t:"line", a:[138,10], b:"W", w:1.5, c:"c"}],
+    tools:[{t:"grip", at:"W"}], hot:["arm"], arrow:"W", labels:[[170,60,"верхний"],[170,71,"блок"]]},
+  french:{p0:{root:"P", at:[86,104], tor:-90, ua:-95, fa:115, th:0, sh:90, ft:0}, p1:{fa:-92},
+    rects:[{x:62,y:108,width:44,height:7},{x:62,y:48,width:7,height:62},{x:80,y:115,width:6,height:25}],
+    tools:[{t:"db", at:"W", rot:90}], hot:["arm"], arrow:"W", labels:[[150,40,"1 гантель"],[150,51,"двумя руками"]]},
+  assistdip:{vb:"0 -12 200 162", eff:0,
+    p0:{root:"W", at:[104,62], fa:90, ua:90, tor:-95, th:95, sh:178, ft:180},
+    p1:{fa:85, ua:-160, tor:-78, th:98, sh:178},
+    rects:[{x:93,y:-12,width:6,height:152},{x:150,y:-4,width:30,height:144}],
+    parts:[{t:"line", a:[94,62], b:[116,62], w:6},{t:"line", a:["K",8,8], b:["F",-6,8], w:7},{t:"stack", x:156, y0:100, y1:82, n:4}],
+    hot:["arm","tor"], arrow:"S", capUp:"Выжимай вверх · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[60,50,"ручки"],[44,128,"платформа"],[165,-6,"противовес"]]},
+  closepush:{eff:0, p0:{root:"W", at:[128,136], fa:90, ua:90, tor:-20, th:162, sh:162, ft:100},
+    p1:{fa:60, ua:175, tor:-8, th:172, sh:172}, hot:["arm"], arrow:"S", capUp:"Выжимай вверх · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[150,40,"локти вдоль тела"]]},
+
+  /* ---------- НОГИ ---------- */
+  hack:{eff:0, p0:{root:"F", at:[114,134], sh:92, th:88, tor:-102, ua:100, fa:-70, ft:-12},
+    p1:{sh:118, th:15, tor:-112},
+    rects:[], parts:[{t:"line", a:[60,128], b:[112,20], w:4},{t:"line", a:["P",-9,3], b:["S",-9,-2], w:9, c:"pad"},{t:"circ", at:["S",3,-3], r:5},{t:"line", a:[100,142], b:[146,128], w:6}],
+    hot:["leg"], arrow:"P", capUp:"Вставай через пятки · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[44,40,"спинка едет"],[44,51,"по рельсам"],[160,120,"платформа"]]},
+  legpress:{p0:{root:"P", at:[72,112], tor:-123, ua:66, fa:21, th:-69, sh:18, ft:-100}, p1:{th:-27, sh:-27, ft:-117},
+    rects:[{x:76,y:118,width:6,height:22}],
+    parts:[{t:"line", a:[30,66], b:[64,118], w:9, c:"pad"},{t:"line", a:[64,118], b:[96,118], w:7},{t:"line", a:[100,100], b:[176,60], w:4},{t:"line", a:[170,63], b:[170,140], w:4},
+      {t:"line", a:["F",-6,-15], b:["F",7,11], w:7},{t:"line", a:["F",12,-16], b:["F",20,0], w:9, c:"plate"}],
+    hot:["leg"], arrow:"K", capUp:"Выжимай платформу · выдох", capDn:"Медленно сгибай · вдох",
+    labels:[[150,40,"блины"],[30,100,"спинка"]]},
+  calfpress:{p0:{root:"P", at:[72,112], tor:-123, ua:66, fa:21, th:-27, sh:-27, ft:-128}, p1:{ft:-78},
+    rects:[{x:76,y:118,width:6,height:22}],
+    parts:[{t:"line", a:[30,66], b:[64,118], w:9, c:"pad"},{t:"line", a:[64,118], b:[96,118], w:7},{t:"line", a:[100,100], b:[176,60], w:4},{t:"line", a:[170,63], b:[170,140], w:4},
+      {t:"line", a:["T",-8,-12], b:["T",6,10], w:7}],
+    hot:["leg"], arrow:"T", capUp:"Толкай носками · выдох", capDn:"Медленно опускай пятки · вдох",
+    labels:[[150,40,"только носки"],[150,51,"на платформе"]]},
+  legext:{p0:{root:"P", at:[72,106], tor:-95, ua:95, fa:40, th:-2, sh:95, ft:0}, p1:{sh:-5, ft:-95},
+    rects:[{x:50,y:109,width:52,height:7},{x:50,y:56,width:8,height:56},{x:100,y:104,width:6,height:36}],
+    parts:[{t:"circ", at:["F",0,0], r:6}], hot:["leg"], arrow:"F", capUp:"Разгибай ноги · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[160,130,"валик на голенях"]]},
+  legcurl:{p0:{root:"P", at:[96,98], tor:180, hd:180, ua:100, fa:10, th:0, sh:2, ft:0}, p1:{sh:-105, ft:-20},
+    rects:[{x:32,y:104,width:116,height:8},{x:40,y:112,width:6,height:28},{x:134,y:112,width:6,height:28}],
+    parts:[{t:"circ", at:["F",0,-7], r:5}], hot:["leg"], arrow:"F", capUp:"Тяни валик к ягодицам · выдох", capDn:"Медленно разгибай · вдох",
+    labels:[[150,40,"валик у пяток"]]},
+  rdl:{eff:0, p0:Object.assign({}, STAND, {at:[100,136], ua:90, fa:90}), p1:{sh:96, th:72, tor:-22},
+    tools:[{t:"db", at:"W"}], hot:["leg","tor"], arrow:"S", capUp:"Таз вперёд, выпрямись · выдох", capDn:"Таз назад, спина прямая · вдох",
+    labels:[[46,40,"таз назад"]]},
+  calfstand:{p0:{root:"T", at:[114,128], ft:-30, sh:90, th:90, tor:-90, ua:90, fa:90}, p1:{ft:45},
+    rects:[{x:98,y:131,width:34,height:9}], tools:[{t:"db", at:"W"}], hot:["leg"], arrow:"F",
+    capUp:"Вверх на носки · выдох", capDn:"Медленно пятки вниз · вдох", labels:[[160,126,"ступенька"]]},
+  squat:{eff:0, p0:Object.assign({}, STAND, {at:[96,136], ua:70, fa:-120}), p1:{sh:118, th:12, tor:-68},
+    tools:[{t:"db", at:"W", rot:90}], hot:["leg"], arrow:"P", capUp:"Вставай через пятки · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[150,40,"гантель у груди"]]},
+  lunge:{eff:0, p0:{root:"P", at:[100,72], tor:-90, th:90, sh:90, th2:90, sh2:90, ft:0, ft2:0, ua:90, fa:90},
+    p1:{at:[94,102], th:4, sh:90, th2:100, sh2:176, ft2:20},
+    tools:[{t:"db", at:"W"}], hot:["leg"], arrow:"P", capUp:"Оттолкнись и вернись · выдох", capDn:"Шаг и медленно вниз · вдох"},
+
+  /* ---------- ГРУДЬ И ПЛЕЧИ ---------- */
+  chestpress:{p0:{root:"P", at:[74,108], tor:-92, th:-6, sh:88, ft:0, ua:150, fa:10}, p1:{ua:5, fa:0},
+    rects:[{x:58,y:44,width:8,height:66},{x:58,y:110,width:40,height:7},{x:74,y:117,width:6,height:23},{x:150,y:8,width:10,height:132}],
+    parts:[{t:"line", a:[152,18], b:"W", w:4}], tools:[{t:"grip", at:"W"}], hot:["arm","tor"], arrow:"W",
+    capUp:"Выжимай вперёд · выдох", capDn:"Медленно к груди · вдох", labels:[[44,40,"спина"],[44,51,"прижата"]]},
+  dbpress:{p0:{root:"P", at:[112,106], tor:180, hd:180, th:10, sh:50, ft:0, ua:95, fa:-85}, p1:{ua:-88, fa:-90},
+    rects:[{x:40,y:112,width:90,height:7},{x:48,y:119,width:6,height:21},{x:116,y:119,width:6,height:21}],
+    tools:[{t:"db", at:"W"}], hot:["arm","tor"], arrow:"W", capUp:"Выжимай вверх · выдох", capDn:"Медленно к груди · вдох",
+    labels:[[150,40,"лопатки сведены"]]},
+  incline:{p0:{root:"P", at:[112,108], tor:-152, hd:-152, th:5, sh:55, ft:0, ua:100, fa:-80}, p1:{ua:-78, fa:-88},
+    rects:[{x:104,y:112,width:30,height:6},{x:114,y:118,width:6,height:22}],
+    parts:[{t:"line", a:[118,116], b:[62,86], w:9, c:"pad"},{t:"line", a:[70,92], b:[70,140], w:5}],
+    tools:[{t:"db", at:"W"}], hot:["arm","tor"], arrow:"W", capUp:"Выжимай вверх · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[160,40,"наклон 30°"]]},
+  fly:{p0:{front:true, sit:true, at:[100,100], ex:24, ey:0, fa:-90}, p1:{ex:-9, ey:2, fa:-95},
+    rects:[{x:84,y:44,width:32,height:60},{x:76,y:100,width:48,height:8},{x:96,y:108,width:8,height:32}],
+    parts:[{t:"line", a:"EL", b:"WL", w:12, c:"pad"},{t:"line", a:"ER", b:"WR", w:12, c:"pad"}],
+    hot:["arm","tor"], arrow:"WL", capUp:"Своди руки · выдох", capDn:"Медленно разводи · вдох",
+    labels:[[30,30,"вид спереди"]]},
+  cablefly:{p0:{front:true, at:[100,72], ex:20, ey:-14, fa:-150}, p1:{ex:-2, ey:18, fa:70},
+    rects:[{x:0,y:4,width:10,height:136},{x:190,y:4,width:10,height:136}],
+    parts:[{t:"line", a:[10,10], b:"WL", w:1.5, c:"c"},{t:"line", a:[190,10], b:"WR", w:1.5, c:"c"}],
+    hot:["arm","tor"], arrow:"WL", capUp:"Своди вниз к животу · выдох", capDn:"Медленно разводи · вдох",
+    labels:[[40,150,"вид спереди"]]},
+  shoulderpress:{p0:{root:"P", at:[76,108], tor:-90, th:0, sh:90, ft:0, ua:110, fa:-75}, p1:{ua:-80, fa:-88},
+    rects:[{x:60,y:40,width:8,height:70},{x:60,y:110,width:40,height:7},{x:76,y:117,width:6,height:23},{x:138,y:10,width:8,height:130}],
+    parts:[{t:"line", a:[140,22], b:"W", w:4}], tools:[{t:"grip", at:"W"}], hot:["arm"], arrow:"W",
+    capUp:"Выжимай вверх · выдох", capDn:"Медленно к плечам · вдох"},
+  ohp:{p0:{root:"P", at:[78,108], tor:-90, th:0, sh:90, ft:0, ua:110, fa:-75}, p1:{ua:-80, fa:-88},
+    rects:[{x:62,y:40,width:8,height:70},{x:62,y:110,width:40,height:7},{x:78,y:117,width:6,height:23}],
+    tools:[{t:"db", at:"W"}], hot:["arm"], arrow:"W", capUp:"Выжимай вверх · выдох", capDn:"Медленно к ушам · вдох",
+    labels:[[150,60,"спина прижата"]]},
+  lateral:{p0:{front:true, at:[100,72], ex:4, ey:23, fa:95}, p1:{ex:23, ey:-1, fa:182},
+    tools:[{t:"db", at:"WL", rot:90},{t:"db", at:"WR", rot:90}], hot:["shl","arm"], arrow:"WL",
+    capUp:"Руки в стороны · выдох", capDn:"Медленно вниз · вдох", labels:[[40,150,"вид спереди"]]},
+
+  /* ---------- СПИНА ---------- */
+  latpull:{p0:{root:"P", at:[80,108], tor:-92, th:-4, sh:92, ft:0, ua:-84, fa:-92}, p1:{ua:118, fa:-62},
+    rects:[{x:60,y:0,width:120,height:5},{x:150,y:5,width:30,height:135},{x:62,y:110,width:40,height:7},{x:78,y:117,width:6,height:23},{x:100,y:92,width:22,height:6}],
+    parts:[{t:"line", a:[80,4], b:"W", w:1.5, c:"c"},{t:"stack", x:156, y0:112, y1:94, n:4}],
+    tools:[{t:"hbar", at:"W"}], hot:["arm","tor"], arrow:"W", capUp:"Тяни к груди локтями · выдох", capDn:"Медленно вверх · вдох",
+    labels:[[112,88,"валик"],[165,150,"груз"]]},
+  assistpull:{vb:"0 -14 200 164", p0:{root:"W", at:[108,-6], fa:-90, ua:-90, tor:-90, th:92, sh:180, ft:180},
+    p1:{fa:-40, ua:-175, tor:-95},
+    rects:[{x:86,y:-14,width:5,height:154},{x:88,y:-10,width:34,height:5},{x:150,y:-4,width:30,height:144}],
+    parts:[{t:"line", a:["K",8,8], b:["F",-6,8], w:7},{t:"stack", x:156, y0:82, y1:100, n:4}],
+    hot:["arm","tor"], arrow:"S", capUp:"Тянись грудью вверх · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[40,120,"платформа"],[165,-8,"противовес"]]},
+  row:{p0:{root:"P", at:[66,114], tor:-72, th:-32, sh:32, ft:-60, ua:8, fa:4}, p1:{tor:-92, ua:150, fa:18},
+    rects:[{x:40,y:116,width:60,height:6},{x:46,y:122,width:5,height:18},{x:90,y:122,width:5,height:18},{x:156,y:40,width:12,height:100}],
+    parts:[{t:"line", a:[130,94], b:[130,130], w:6},{t:"line", a:[158,96], b:"W", w:1.5, c:"c"}],
+    tools:[{t:"grip", at:"W"}], hot:["arm","tor"], arrow:"W", capUp:"Тяни к животу, сведи лопатки · выдох", capDn:"Медленно вперёд · вдох",
+    labels:[[160,30,"блок"],[30,100,"спина прямая"]]},
+  hammerrow:{p0:{root:"P", at:[66,110], tor:-58, hd:-40, th:0, sh:90, ft:0, ua:40, fa:30}, p1:{ua:165, fa:15},
+    rects:[{x:48,y:112,width:36,height:6},{x:62,y:118,width:6,height:22},{x:150,y:24,width:8,height:116}],
+    parts:[{t:"line", a:[100,58], b:[106,90], w:9, c:"pad"},{t:"line", a:[152,34], b:"W", w:4}],
+    tools:[{t:"grip", at:"W"}], hot:["arm","tor"], arrow:"W", capUp:"Тяни к поясу · выдох", capDn:"Медленно вперёд · вдох",
+    labels:[[122,48,"упор"],[122,59,"для груди"]]},
+  dbrow:{p0:{root:"P", at:[78,74], tor:3, hd:8, th:88, sh:180, ft:180, th2:100, sh2:92, ft2:0, ua2:50, fa2:130, ua:90, fa:90},
+    p1:{ua:-150, fa:100},
+    rects:[{x:36,y:110,width:104,height:7},{x:42,y:117,width:6,height:23},{x:128,y:117,width:6,height:23}],
+    tools:[{t:"db", at:"W"}], hot:["arm","tor"], arrow:"W", capUp:"Тяни к поясу · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[160,40,"спина ровная"]]},
+  facepull:{p0:Object.assign({}, STAND, {at:[78,136], tor:-96, ua:-8, fa:-6}), p1:{ua:-165, fa:-20},
+    rects:[{x:176,y:4,width:12,height:136}], parts:[{t:"line", a:[178,24], b:"W", w:1.5, c:"c"}],
+    tools:[{t:"grip", at:"W"}], hot:["arm","tor"], arrow:"W", capUp:"Канат к лицу, локти высоко · выдох", capDn:"Медленно вперёд · вдох",
+    labels:[[150,60,"блок на уровне лица"]]},
+  reversefly:{p0:Object.assign({}, STAND, {at:[96,136], sh:95, th:75, tor:-12, hd:10, ua:90, fa:92}), p1:{uas:.35, fas:.35, fa:90},
+    tools:[{t:"db", at:"W"}], hot:["arm","tor"], arrow:"W", capUp:"Руки в стороны · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[46,40,"руки в стороны,"],[46,51,"к тебе и от тебя"]]},
+  hyper:{p0:{root:"P", at:[100,78], th:176, sh:178, ft:90, tor:75, hd:80, ua:-135, fa:45}, p1:{tor:-5, hd:-5, ua:145, fa:-35},
+    rects:[{x:97,y:88,width:6,height:52},{x:33,y:82,width:5,height:58}],
+    parts:[{t:"line", a:[92,85], b:[110,85], w:9, c:"pad"},{t:"circ", at:[36,76], r:6}],
+    hot:["tor","leg"], arrow:"S", capUp:"Поднимись до прямой линии · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[156,130,"до прямой линии"]]},
+
+  /* ---------- ПРЕСС ---------- */
+  kneeraise:{p0:{root:"P", at:[100,72], tor:-90, ua:90, fa:0, th:92, sh:92, ft:0}, p1:{th:-12, sh:85},
+    rects:[{x:84,y:18,width:8,height:122},{x:96,y:60,width:34,height:6},{x:130,y:60,width:5,height:80}],
+    hot:["tor"], arrow:"K", capUp:"Колени к груди · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[60,40,"спинка"],[160,52,"упор на локти"]]},
+  hangknee:{vb:"0 -16 200 166", p0:{root:"W", at:[100,-10], fa:-90, ua:-90, tor:-90, th:92, sh:125, ft:0}, p1:{th:-10, sh:88},
+    rects:[{x:70,y:-15,width:60,height:5}], hot:["tor"], arrow:"K", capUp:"Колени к груди · выдох", capDn:"Медленно вниз · вдох",
+    labels:[[160,10,"турник"]]},
+  cablecrunch:{p0:{root:"P", at:[84,104], th:90, sh:180, ft:180, tor:-80, hd:-80, ua:80, fa:-75}, p1:{tor:-20, hd:5, ua:120, fa:-45},
+    rects:[{x:112,y:0,width:58,height:5},{x:160,y:5,width:10,height:135}],
+    parts:[{t:"line", a:[120,4], b:"W", w:1.5, c:"c"}], tools:[{t:"grip", at:"W"}], hot:["tor"], arrow:"S",
+    capUp:"Скручивайся вниз · выдох", capDn:"Медленно вверх · вдох", labels:[[40,40,"на коленях"]]},
+
+  /* ---------- ДОМА ---------- */
+  h_squat:{eff:0, p0:Object.assign({}, STAND, {at:[96,136], ua:0, fa:0}), p1:{sh:118, th:12, tor:-68, ua:-8, fa:-8},
+    hot:["leg"], arrow:"P", capUp:"Вставай через пятки · выдох", capDn:"Медленно вниз · вдох"},
+  h_lunge:{eff:0, p0:{root:"P", at:[100,72], tor:-90, th:90, sh:90, th2:90, sh2:90, ft:0, ft2:0, ua:90, fa:90},
+    p1:{at:[94,102], th:4, sh:90, th2:100, sh2:176, ft2:20}, hot:["leg"], arrow:"P", capUp:"Оттолкнись и вернись · выдох", capDn:"Шаг и медленно вниз · вдох"},
+  h_bridge:{p0:{root:"F", at:[120,136], ft:0, sh:63, th:-38, tor:172, hd:172, ua:10, fa:0}, p1:{sh:70, th:0, tor:155, hd:165, ua:20, fa:4},
+    hot:["leg"], arrow:"P", capUp:"Таз вверх, сожми ягодицы · выдох", capDn:"Медленно вниз · вдох"},
+  h_superman:{p0:{root:"P", at:[100,128], tor:180, hd:180, th:0, sh:0, ft:0, ua:180, fa:180}, p1:{tor:188, hd:192, ua:196, fa:198, th:-6, sh:-8},
+    hot:["tor","leg"], arrow:"W", capUp:"Подними руки и ноги · выдох", capDn:"Медленно опусти · вдох"},
+  h_plank:{p0:{root:"F", at:[40,132], sh:168, th:168, tor:-12, hd:-12, ua:90, fa:0, ft:100}, p1:{tor:-13},
+    hot:["tor"], capUp:"Держи · дыши ровно", capDn:"Держи · пресс напряжён"}
+};
+ANIMS.h_push = Object.assign({}, ANIMS.closepush, {hot:["arm","tor"], labels:[]});
 /* ================= КАРТА МЫШЦ =================
    Рисуем левую половину тела, правую получаем зеркалом. */
 const FRONT = [
@@ -881,7 +1250,7 @@ function renderWork(){
     const startHint = ex.kg && (!last || last.kg == null) && ex.start ? `<div class="start">🎯 Новичку начать с: <b>${ex.start}</b></div>` : "";
     return `<div class="card ex ${n===ex.sets?"done":""}" data-i="${i}">
       <div class="ex-head">
-        <div class="ex-mini">${miniMap(ex.prim, ex.sec)}</div>
+        ${ANIMS[ex.id] ? `<div class="ex-thumb" data-anim="${ex.id}"></div>` : `<div class="ex-mini">${miniMap(ex.prim, ex.sec)}</div>`}
         <div class="ex-main">
           <div class="ex-num">${String(i+1).padStart(2,"0")}${swapped ? ' · <span style="color:var(--warn)">замена</span>' : ""}</div>
           <div class="ex-name">${ex.name}</div>
@@ -898,6 +1267,7 @@ function renderWork(){
       ${w === "stretch" ? "" : `<div class="actions"><button class="pill ${easy?"on":""}" data-act="easy">${easy?"✓ Было легко":"Было легко?"}</button>${base.altObj ? `<button class="pill" data-act="swap">${swapped?"↩ Вернуть основное":"🔄 Занято? Замена"}</button>` : ""}</div>`}
     </div>`;
   }).join("");
+  document.querySelectorAll("#list [data-anim]").forEach((el, k) => mountAnim(el, el.dataset.anim, {mini:true, delay: k*250}));
   const pct = total ? Math.round(done/total*100) : 0, C = 2*Math.PI*27;
   $("ringFg").style.strokeDasharray = C; $("ringFg").style.strokeDashoffset = C*(1-pct/100);
   $("ringTxt").textContent = pct + "%";
@@ -955,6 +1325,8 @@ function openExercise(ex){
   $("xName").textContent = ex.name;
   $("xChips").innerHTML = `<span class="chip a">${ex.plan}</span><span class="chip">${ex.eq}</span>${ex.kg && ex.start ? `<span class="chip">старт: ${ex.start}</span>` : ""}`;
   $("xMap").innerHTML = bodyMap(ex.prim, ex.sec);
+  if (ANIMS[ex.id]) { $("xStage").style.display = ""; $("xCap").style.display = ""; $("xCap").dataset.txt = ""; mountAnim($("xStage"), ex.id, {caption: $("xCap")}); }
+  else { $("xStage").innerHTML = ""; $("xStage").style.display = "none"; $("xCap").style.display = "none"; }
   const mus = `<b>Главные:</b> ${ex.prim.map(m=>MUSCLE_RU[m]).join(", ")}${ex.sec.length ? `. <b>Помогают:</b> ${ex.sec.map(m=>MUSCLE_RU[m]).join(", ")}` : ""}`;
   $("xSteps").innerHTML = `<p class="sub" style="margin:0 0 12px;color:var(--text2)">${mus}</p>
     <div class="step2"><div class="n">1</div><div><b>Исходное положение</b><p>${ex.pos}</p></div></div>
@@ -965,8 +1337,8 @@ function openExercise(ex){
   $("exModal").classList.add("show");
   $("exModal").querySelector(".sheet").scrollTop = 0;
 }
-$("xClose").onclick = () => $("exModal").classList.remove("show");
-$("exModal").addEventListener("click", e => { if (e.target.id === "exModal") $("exModal").classList.remove("show"); });
+$("xClose").onclick = () => { $("exModal").classList.remove("show"); $("xStage").innerHTML = ""; };
+$("exModal").addEventListener("click", e => { if (e.target.id === "exModal") { $("exModal").classList.remove("show"); $("xStage").innerHTML = ""; } });
 
 /* ================= ИСТОРИЯ ================= */
 let armed = null, calMonth = (d => new Date(d.getFullYear(), d.getMonth(), 1))(new Date());

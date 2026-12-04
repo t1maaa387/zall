@@ -1,6 +1,6 @@
 // Офлайн-режим. Страница берётся из сети, если есть интернет (так обновления приходят сразу),
 // а без интернета — из сохранённой копии.
-const CACHE = "zal-v4";
+const CACHE = "zal-v5";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => fetch(f, {cache:"reload"}).then(r => r.ok && c.put(f, r)).catch(()=>{})))));
